@@ -10,6 +10,13 @@ def get_db_url() -> str:
     if db_url := os.getenv("DATABASE_URL"):
         return db_url
 
+    required = ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB")
+    if missing := [v for v in required if not os.getenv(v)]:
+        raise RuntimeError(
+            "Missing required environment variable(s): "
+            f"{', '.join(missing)} (or set DATABASE_URL)"
+        )
+
     user = os.environ["POSTGRES_USER"]
     password = quote_plus(os.environ["POSTGRES_PASSWORD"])
     name = os.environ["POSTGRES_DB"]
@@ -63,6 +70,11 @@ async def create_table_and_add_user(user: UserCreate):
 
         return {"id": new_id, "name": user.name, "email": user.email}
 
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A user with email '{user.email}' already exists",
+        )
     except psycopg.Error as e:
         raise HTTPException(status_code=500, detail=f"Database error: {e}")
 
